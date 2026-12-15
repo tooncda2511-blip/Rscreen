@@ -199,7 +199,7 @@
 
 <script>
   // ตั้งค่า API ของระบบ R Screen Ohm (ใส่ URL /exec หลัง Deploy)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbxabRsVBfdDwVBCKxJWQl2KZxZzC65yftGKCITGexu5rpuuDTOHuG3vCgYqi1sSc4SEuw/exec'; // ใส่ URL ที่ลงท้าย /exec หลัง Deploy Code.gs
+  const API_URL = 'https://script.google.com/macros/s/AKfycbwE1-CqiNrwIRIxiYtGaPVq3nUeIFw9LV8qO_9alLZCUHe9XD51sDMyYA_Plr_wo3yHAg/exec'; // ใส่ URL ที่ลงท้าย /exec หลัง Deploy Code.gs
   const API_KEY = 'urSVBscO-nYgGHNKPaIQ-SvpORmLtMJzFzTRIBHmF54';
 
   function apiReady(){
@@ -212,7 +212,7 @@
       const timer=setTimeout(()=>{cleanup();reject(new Error('หมดเวลารอการค้นหา'));},30000);
       function cleanup(){clearTimeout(timer);delete window[cb];script.remove();}
       window[cb]=(data)=>{cleanup();resolve(data);};
-      script.onerror=()=>{cleanup();reject(new Error('เชื่อมต่อฐานข้อมูลไม่ได้'));};
+      script.onerror=()=>{cleanup();reject(new Error('เชื่อมต่อฐานข้อมูลไม่ได้ (ตรวจการ Deploy: ให้สิทธิ์ Anyone และ Deploy เวอร์ชันใหม่)'));};
       script.src=API_URL+'?action=search&key='+encodeURIComponent(API_KEY)+'&q='+encodeURIComponent(query)+'&callback='+cb;
       document.body.appendChild(script);
     });
@@ -777,10 +777,10 @@
     const results=document.getElementById('results'),note=document.getElementById('searchNote');
     results.innerHTML='';
     if(!data.items.length){results.innerHTML='<div class="empty">ไม่พบข้อมูล Lot ที่ค้นหา</div>';note.textContent='ไม่พบผลลัพธ์';return;}
-    note.textContent='พบรูปภาพ '+data.items.length+' รูป'+(data.truncated?' (แสดงสูงสุด 30 รูป)':'');
+    note.textContent='พบรูปภาพ '+data.items.length+' รูป'+(data.truncated?' (แสดงสูงสุด 40 รูป)':'');
     data.items.forEach(item=>{
       const card=document.createElement('article');card.className='result';
-      const img=document.createElement('img');img.src=item.dataUrl;img.alt=item.filename;img.onclick=()=>openModal(item.dataUrl);
+      const img=document.createElement('img');img.alt='กำลังโหลดรูป...';img.onclick=()=>openFull(item);thumbQueue.push({item:item,img:img,gen:latestSearch});
       const meta=document.createElement('div');meta.className='meta';
       const lot=document.createElement('div');lot.className='lot';lot.textContent='Lot: '+item.lot;
       const tag=document.createElement('span');tag.className='tag '+(item.type==='glue'?'glue':'block');tag.textContent=item.type==='glue'?'รูปกาว (Glue)':'รูปบล็อค (Block)';
@@ -792,6 +792,41 @@
       const del=document.createElement('button');del.type='button';del.className='delete-btn';del.textContent='ลบรูปภาพ';del.onclick=()=>deleteSearchImage(item,del);
       meta.append(lot,tag,mc,jv,sq,time,name,del);card.append(img,meta);results.appendChild(card);
     });
+    pumpThumbs();
+  }
+  // ---- โหลดรูปย่อทีละรูป (ค้นหาเร็ว รูปตามมาทีหลัง) ----
+  function jsonpCall(action,params,timeoutMs){
+    return new Promise((resolve,reject)=>{
+      const cb='rsoCall_'+Date.now()+'_'+Math.floor(Math.random()*1000000);
+      const script=document.createElement('script');
+      const timer=setTimeout(()=>{cleanup();reject(new Error('หมดเวลา'));},timeoutMs||30000);
+      function cleanup(){clearTimeout(timer);delete window[cb];script.remove();}
+      window[cb]=d=>{cleanup();resolve(d);};
+      script.onerror=()=>{cleanup();reject(new Error('เชื่อมต่อไม่ได้'));};
+      let extra='';for(const k in params)extra+='&'+k+'='+encodeURIComponent(params[k]);
+      script.src=API_URL+'?action='+action+'&key='+encodeURIComponent(API_KEY)+extra+'&callback='+cb;
+      document.body.appendChild(script);
+    });
+  }
+  const thumbQueue=[];let thumbActive=0;
+  function pumpThumbs(){
+    while(thumbActive<4&&thumbQueue.length){
+      const t=thumbQueue.shift();
+      if(t.gen!==latestSearch)continue;
+      thumbActive++;
+      jsonpCall('thumb',{fileId:t.item.fileId},60000).then(d=>{
+        if(d&&d.dataUrl){t.img.src=d.dataUrl;t.item.thumbUrl=d.dataUrl;}else t.img.alt='โหลดรูปไม่สำเร็จ';
+      }).catch(()=>{t.img.alt='โหลดรูปไม่สำเร็จ';}).finally(()=>{thumbActive--;pumpThumbs();});
+    }
+  }
+  async function openFull(item){
+    if(item.fullUrl){openModal(item.fullUrl);return;}
+    if(!item.thumbUrl&&!item.fileId)return;
+    openModal(item.thumbUrl||'');
+    try{
+      const d=await jsonpCall('image',{fileId:item.fileId},90000);
+      if(d&&d.dataUrl){item.fullUrl=d.dataUrl;if(document.getElementById('imageModal').classList.contains('show'))document.getElementById('modalImage').src=d.dataUrl;}
+    }catch(e){}
   }
   function openModal(src){document.getElementById('modalImage').src=src;document.getElementById('imageModal').classList.add('show')}
   function closeModal(){document.getElementById('imageModal').classList.remove('show')}
