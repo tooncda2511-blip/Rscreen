@@ -15,7 +15,7 @@
     header{text-align:center;margin:0 auto 20px}
     .logo{width:min(210px,48vw);height:auto;display:block;margin:0 auto 10px;border-radius:18px}
     .brand{font-size:22px;font-weight:900;letter-spacing:1.2px}.subtitle{font-size:12px;letter-spacing:2px;color:var(--muted);margin-top:4px}
-    .tabs{display:flex;gap:8px;background:#e9eaed;padding:5px;border-radius:14px;max-width:480px;margin:22px auto}
+    .tabs{display:flex;gap:8px;background:#e9eaed;padding:5px;border-radius:14px;max-width:640px;margin:22px auto}
     .tab{flex:1;border:0;border-radius:10px;padding:13px 10px;background:transparent;font-weight:800;font-size:14px;color:#5e626a;cursor:pointer}
     .tab.active{background:#fff;color:var(--red);box-shadow:0 2px 8px rgba(0,0,0,.08)}
     .panel{max-width:760px;margin:auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(18px,4vw,30px);box-shadow:var(--shadow)}
@@ -78,6 +78,20 @@
     .sheetbox{width:min(520px,100%);display:grid;gap:8px}
     .sheetbox button{border:0;border-radius:13px;padding:16px;font-size:16px;font-weight:800;background:#fff;color:#222;cursor:pointer}
     .sheetbox button.cancel{color:var(--red);margin-top:4px}
+    .panel.wide{max-width:1280px}
+    .logbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;font-size:13px;color:var(--muted)}
+    .logbar .refresh-btn{margin-left:auto}
+    .live{color:#16834b;font-weight:900}.live.off{color:#c0392b}
+    .logwrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+    .logtable{border-collapse:collapse;width:100%;min-width:1000px;font-size:13px}
+    .logtable th{background:#f4f5f7;text-align:left;padding:10px 12px;white-space:nowrap;border-bottom:1px solid var(--line)}
+    .logtable td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+    .logtable tr:last-child td{border-bottom:0}
+    .logtable td.lotcell{font-weight:900}
+    .logtable td.nw{white-space:nowrap}
+    .imgrow{display:flex;gap:6px;align-items:center}
+    .logimg{width:84px;height:84px;object-fit:cover;border-radius:8px;background:#eceef1;cursor:zoom-in;flex:0 0 auto}
+    .logmore{display:block;margin:14px auto 0}
     .tag{display:inline-block;margin-top:6px;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800}
     .tag.block{background:#e8f0ff;color:#1f4fb8}.tag.glue{background:#fff3df;color:#9a5b00}
     .locked .wrap{display:none}
@@ -106,6 +120,7 @@
   <nav class="tabs" aria-label="เมนูหลัก">
     <button class="tab active" id="tabUpload" onclick="showTab('upload')">＋ Upload รูปภาพ</button>
     <button class="tab" id="tabSearch" onclick="showTab('search')">⌕ Search Lot</button>
+    <button class="tab" id="tabLog" onclick="showTab('log')">▤ Datalog</button>
   </nav>
 
   <main>
@@ -127,9 +142,13 @@
         <div class="field">
           <label for="jobValue">ค่างาน <span style="color:var(--red)">*</span></label>
           <div class="lotrow">
-            <input id="jobValue" type="text" placeholder="สแกนบาร์โค้ดหรือพิมพ์ค่างาน" autocomplete="off" required maxlength="60">
+            <input id="jobValue" type="text" placeholder="สแกนบาร์โค้ดหรือพิมพ์ค่างาน" autocomplete="off" required maxlength="60" onchange="normalizeJobField()">
             <button type="button" class="scanbtn" onclick="openScan('jobValue')">▥ สแกน</button>
           </div>
+        </div>
+        <div class="field">
+          <label for="size">Size (ดึงจากการสแกนค่างานอัตโนมัติ) <span style="color:var(--red)">*</span></label>
+          <input id="size" type="text" placeholder="เช่น 2512" autocomplete="off" required maxlength="10" oninput="this.value=this.value.toUpperCase()">
         </div>
         <div class="field">
           <label for="uploadTime">วันที่และเวลา Upload</label>
@@ -195,6 +214,19 @@
         <div class="searchnote" id="searchNote">เริ่มค้นหาเมื่อพิมพ์อย่างน้อย 2 ตัวอักษร</div>
       </div>
       <div class="results" id="results"><div class="empty">กรอกเลข Lot เพื่อค้นหารูปภาพ</div></div>
+    </section>
+
+    <section class="panel wide hidden" id="logPanel">
+      <h1>Datalog</h1>
+      <p class="hint">ข้อมูลที่อัปโหลดล่าสุด อัปเดตอัตโนมัติทุก 15 วินาที · 1 แถว = การอัปโหลด 1 ครั้ง (รูปบล็อคและรูปกาวอยู่แถวเดียวกัน) · แตะรูปเพื่อขยาย</p>
+      <div class="logbar"><span class="live" id="logLive">● LIVE</span><span id="logStamp"></span><button class="refresh-btn" type="button" onclick="loadDatalog()">↻ Refresh</button></div>
+      <div class="logwrap">
+        <table class="logtable">
+          <thead><tr><th>วันที่</th><th>Lot Number</th><th>Machine</th><th>Size</th><th>ค่างาน</th><th>ลำดับ</th><th>รูปบล็อค (Block)</th><th>รูปกาว (Glue)</th></tr></thead>
+          <tbody id="logBody"><tr><td colspan="8"><div class="empty">กำลังโหลด...</div></td></tr></tbody>
+        </table>
+      </div>
+      <button class="refresh-btn logmore hidden" id="logMore" type="button" onclick="logMore()">โหลดเพิ่ม</button>
     </section>
   </main>
   <div class="footer">R SCREEN OHM · INTERNAL WORK DOCUMENT SYSTEM</div>
@@ -393,13 +425,15 @@
   let searchTimer = null;
   let latestSearch = 0;
 
+  let currentTab='upload';
   function showTab(which){
-    const upload = which === 'upload';
-    document.getElementById('uploadPanel').classList.toggle('hidden',!upload);
-    document.getElementById('searchPanel').classList.toggle('hidden',upload);
-    document.getElementById('tabUpload').classList.toggle('active',upload);
-    document.getElementById('tabSearch').classList.toggle('active',!upload);
-    if(!upload) document.getElementById('searchInput').focus();
+    currentTab=which;
+    [['upload','Upload'],['search','Search'],['log','Log']].forEach(([k,n])=>{
+      document.getElementById(k+'Panel').classList.toggle('hidden',k!==which);
+      document.getElementById('tab'+n).classList.toggle('active',k===which);
+    });
+    if(which==='search') document.getElementById('searchInput').focus();
+    if(which==='log') loadDatalog();
   }
   function updateClock(){
     document.getElementById('uploadTime').value = new Date().toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'medium'});
@@ -627,14 +661,49 @@
     await stopScanner();resetScanUI();
     document.getElementById('scanModal').classList.remove('show');
   }
+  // ---------- แปลงค่างานจากบาร์โค้ด: 2512J0220 -> Size 2512 + ค่างาน 22R ----------
+  function ohmText(o){
+    let unit='R',div=1;
+    if(o>=1e6){unit='M';div=1e6;}else if(o>=1e3){unit='K';div=1e3;}
+    const str=String(parseFloat((o/div).toFixed(3)));
+    if(str.indexOf('.')>=0){const a=str.split('.');return (a[0]==='0'&&unit==='R'?'':a[0])+unit+a[1];}
+    return str+unit;
+  }
+  function parseJobCode(raw){
+    const text=String(raw||'').trim().toUpperCase();
+    // บาร์โค้ด: Size 4 หลัก + ตัวอักษรความคลาดเคลื่อน (เช่น J) + รหัสโอห์ม 4 หลัก (3 หลักแรก x 10^หลักที่ 4)
+    let m=text.replace(/\s+/g,'').match(/^(\d{4})([A-Z])(\d{3})(\d)$/);
+    if(m)return {size:m[1],job:ohmText(parseInt(m[3],10)*Math.pow(10,parseInt(m[4],10)))};
+    // พิมพ์ตามฉลาก: "2512 5 22R" หรือ "2512 22R"
+    m=text.match(/^(\d{4})\s+(?:[A-Z0-9]\s+)?(\d*[RKM]\d*)$/);
+    if(m)return {size:m[1],job:m[2]};
+    return null;
+  }
+  function applyJobText(raw){
+    const t=String(raw||'').trim().slice(0,60);
+    const p=parseJobCode(t);
+    const jv=document.getElementById('jobValue'),sz=document.getElementById('size');
+    if(p){
+      jv.value=p.job;sz.value=p.size;
+      [jv,sz].forEach(el=>{el.classList.add('lot-ok');setTimeout(()=>el.classList.remove('lot-ok'),2500);});
+    }else{
+      jv.value=t;
+      setStatus('uploadStatus','อ่านค่างาน "'+t+'" ไม่ตรงรูปแบบที่รองรับ กรุณาตรวจและกรอก Size กับค่างานเอง','err');
+    }
+  }
+  function normalizeJobField(){
+    const jv=document.getElementById('jobValue');
+    const p=parseJobCode(jv.value);
+    if(p){jv.value=p.job;document.getElementById('size').value=p.size;}
+  }
   async function onScanned(text){
     const isJob=scanTarget==='jobValue';
     const val=isJob?String(text||'').trim().slice(0,60):cleanLot(text);
     if(!val)return;
     if(navigator.vibrate)navigator.vibrate(60);
     const input=document.getElementById(isJob?'jobValue':'lot');
-    input.value=val;input.dispatchEvent(new Event('input',{bubbles:true}));
-    input.classList.add('lot-ok');setTimeout(()=>input.classList.remove('lot-ok'),2500);
+    if(isJob){applyJobText(String(text||''));}
+    else{input.value=val;input.dispatchEvent(new Event('input',{bubbles:true}));input.classList.add('lot-ok');setTimeout(()=>input.classList.remove('lot-ok'),2500);}
     await closeScan();
     // สแกน Lot เสร็จ -> เปิดกล้องสแกนค่างานต่อทันที (ปิดได้ด้วยปุ่ม "ปิด")
     if(!isJob&&!document.getElementById('jobValue').value.trim()&&window.isSecureContext&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
@@ -706,7 +775,7 @@
     await Promise.all(Array.from({length:Math.min(limit,items.length)},worker));
   }
   async function apiUploadParallel(job){
-    const {lot,machine,jobValue,seq,images}=job.payload;
+    const {lot,machine,jobValue,size,seq,images}=job.payload;
     job.created=job.created||new Array(images.length);
     job.done=job.created.filter(Boolean).length;           // ลองใหม่แล้วข้ามรูปที่ส่งไปแล้ว
     const pending=images.map((_,i)=>i).filter(i=>!job.created[i]);
@@ -715,7 +784,7 @@
       if(!r||!r.ok) throw new Error((r&&r.error)||'ส่งรูปไม่สำเร็จ');
       job.created[i]=r.file; job.done++;
     });
-    const c=await postJsonRetry({key:authKey(),action:'commit',lot:lot,machine:machine,jobValue:jobValue,seq:seq,files:job.created},2);
+    const c=await postJsonRetry({key:authKey(),action:'commit',lot:lot,machine:machine,jobValue:jobValue,size:size,seq:seq,files:job.created},2);
     if(!c||!c.ok) throw new Error((c&&c.error)||'บันทึกลงฐานข้อมูลไม่สำเร็จ');
     return c.result;
   }
@@ -731,7 +800,7 @@
   // ---------- คิวอัปโหลดเบื้องหลัง + หลอดสถานะ ----------
   const jobs=[]; let jobSeq=0, jobRunning=false;
   function enqueueJob(data){
-    const job={id:++jobSeq,lot:data.lot,machine:data.machine,seq:data.seq,payload:{lot:data.lot,machine:data.machine,jobValue:data.jobValue,seq:data.seq,images:data.images},
+    const job={id:++jobSeq,lot:data.lot,machine:data.machine,seq:data.seq,payload:{lot:data.lot,machine:data.machine,jobValue:data.jobValue,size:data.size,seq:data.seq,images:data.images},
       count:data.images.length,state:'queued',progress:0};
     const el=document.createElement('div');el.className='job';
     el.innerHTML='<div class="top"><div class="t"></div><div class="pct"></div></div><div class="bar"><i></i></div><div class="s"></div><div class="acts"></div>';
@@ -786,7 +855,7 @@
     },150);
     try{
       job.result=job.parallel?await apiUploadParallel(job):await apiUpload(job.payload);
-      job.state='done';job.progress=100;job.payload=null;job.created=null; // คืนหน่วยความจำรูป
+      job.state='done';job.progress=100;job.payload=null;job.created=null;refreshDatalogSoon(); // คืนหน่วยความจำรูป
     }catch(err){
       const m=(err&&err.message)||'อัปโหลดไม่สำเร็จ';job.state='error';
       if(/unauthorized/i.test(m)){job.error='เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ แล้วกดลองใหม่';handleAuthFail();}else job.error=m;
@@ -808,8 +877,9 @@
     const lot=document.getElementById('lot').value.trim();
     const machine=document.getElementById('machine').value;
     const jobValue=document.getElementById('jobValue').value.trim();
+    const size=document.getElementById('size').value.trim().toUpperCase();
     const seq=document.getElementById('seq').value.trim();
-    if(!lot||!machine||!jobValue||!seq){setStatus('uploadStatus','กรุณากรอก Lot เลือกเครื่องจักร กรอกค่างาน และลำดับให้ครบ','err');return;}
+    if(!lot||!machine||!jobValue||!size||!seq){setStatus('uploadStatus','กรุณากรอก Lot ค่างาน Size และลำดับให้ครบ','err');return;}
     if(!/^[0-9]+$/.test(seq)){setStatus('uploadStatus','ลำดับต้องเป็นตัวเลขเท่านั้น','err');return;}
     if(!picked.block.length){setStatus('uploadStatus','กรุณาใส่รูปบล็อค (Block) อย่างน้อย 1 รูป','err');return;}
     if(!picked.glue.length){setStatus('uploadStatus','กรุณาใส่รูปกาว (Glue) อย่างน้อย 1 รูป','err');return;}
@@ -822,7 +892,7 @@
       const images=await Promise.all(list.map(x=>getCompressed(x.file).then(r=>{
         done++;setPrep(done,list.length);btn.textContent='กำลังเตรียมรูปภาพ '+done+'/'+list.length+'...';return Object.assign({type:x.kind},r);
       })));
-      enqueueJob({lot,machine,jobValue,seq,images});
+      enqueueJob({lot,machine,jobValue,size,seq,images});
       document.getElementById('uploadForm').reset();applyIdentity();picked.block=[];picked.glue=[];compressCache.clear();renderPreviews('block');renderPreviews('glue');updateClock();
       setStatus('uploadStatus','รับงานแล้ว! กำลังอัปโหลดเบื้องหลัง ดูหลอดสถานะด้านล่าง · กรอก Lot ถัดไปได้เลย','ok');
     }catch(error){
@@ -885,12 +955,13 @@
       const lot=document.createElement('div');lot.className='lot';lot.textContent='Lot: '+item.lot;
       const tag=document.createElement('span');tag.className='tag '+(item.type==='glue'?'glue':'block');tag.textContent=item.type==='glue'?'รูปกาว (Glue)':'รูปบล็อค (Block)';
       const mc=document.createElement('small');mc.textContent='เครื่องจักร: '+item.machine;
+      const sz=document.createElement('small');sz.textContent='Size: '+(item.size||'-');
       const jv=document.createElement('small');jv.textContent='ค่างาน: '+item.jobValue;
       const sq=document.createElement('small');sq.textContent='ลำดับ: '+item.seq;
       const time=document.createElement('small');time.textContent='Upload: '+item.timestamp;
       const name=document.createElement('small');name.textContent=item.filename;
       const del=document.createElement('button');del.type='button';del.className='delete-btn';del.textContent='ลบรูปภาพ';del.onclick=()=>deleteSearchImage(item,del);
-      meta.append(lot,tag,mc,jv,sq,time,name,del);card.append(img,meta);results.appendChild(card);
+      meta.append(lot,tag,mc,sz,jv,sq,time,name,del);card.append(img,meta);results.appendChild(card);
     });
     pumpThumbs();
   }
@@ -909,14 +980,26 @@
     });
   }
   const thumbQueue=[];let thumbActive=0;
+  const thumbCache=new Map();
+  function applyThumb(t,u){t.img.src=u;t.item.thumbUrl=u;}
   function pumpThumbs(){
-    while(thumbActive<4&&thumbQueue.length){
-      const t=thumbQueue.shift();
-      if(t.gen!==latestSearch)continue;
+    while(thumbActive<3&&thumbQueue.length){
+      const batch=[];
+      while(batch.length<6&&thumbQueue.length){
+        const t=thumbQueue.shift();
+        if(!t.img.isConnected)continue;
+        const c=thumbCache.get(t.item.fileId);
+        if(c){applyThumb(t,c);continue;}
+        batch.push(t);
+      }
+      if(!batch.length)break;
       thumbActive++;
-      jsonpCall('thumb',{fileId:t.item.fileId},60000).then(d=>{
-        if(d&&d.dataUrl){t.img.src=d.dataUrl;t.item.thumbUrl=d.dataUrl;}else t.img.alt='โหลดรูปไม่สำเร็จ';
-      }).catch(()=>{t.img.alt='โหลดรูปไม่สำเร็จ';}).finally(()=>{thumbActive--;pumpThumbs();});
+      const ids=Array.from(new Set(batch.map(t=>t.item.fileId)));
+      jsonpCall('thumbs',{ids:ids.join(',')},90000).then(d=>{
+        if(d&&d.error==='unauthorized'){handleAuthFail();return;}
+        const map=(d&&d.thumbs)||{};
+        batch.forEach(t=>{const u=map[t.item.fileId];if(u){thumbCache.set(t.item.fileId,u);applyThumb(t,u);}else t.img.alt='โหลดรูปไม่สำเร็จ';});
+      }).catch(()=>{batch.forEach(t=>{t.img.alt='โหลดรูปไม่สำเร็จ';});}).finally(()=>{thumbActive--;pumpThumbs();});
     }
   }
   async function openFull(item){
@@ -930,6 +1013,59 @@
   }
   function openModal(src){document.getElementById('modalImage').src=src;document.getElementById('imageModal').classList.add('show')}
   function closeModal(){document.getElementById('imageModal').classList.remove('show')}
+
+  // ---------- Datalog (อัปเดตอัตโนมัติ) ----------
+  let logStamp='',logLimit=20,logBusy=false;
+  const itemCache=new Map();
+  const lazyIO=('IntersectionObserver' in window)?new IntersectionObserver(entries=>{
+    entries.forEach(en=>{if(en.isIntersecting){lazyIO.unobserve(en.target);thumbQueue.push({item:en.target._item,img:en.target});pumpThumbs();}});
+  },{rootMargin:'300px'}):null;
+  function addThumb(box,fileId){
+    let item=itemCache.get(fileId);if(!item){item={fileId:fileId};itemCache.set(fileId,item);}
+    const img=document.createElement('img');img.className='logimg';img.alt='';img.onclick=()=>openFull(item);
+    const c=thumbCache.get(fileId);
+    box.appendChild(img);
+    if(c){img.src=c;item.thumbUrl=c;}
+    else if(lazyIO){img._item=item;lazyIO.observe(img);}
+    else thumbQueue.push({item:item,img:img});
+  }
+  function renderLog(d){
+    const body=document.getElementById('logBody');body.innerHTML='';
+    if(!d.groups.length){body.innerHTML='<tr><td colspan="8"><div class="empty">ยังไม่มีข้อมูล</div></td></tr>';}
+    d.groups.forEach(g=>{
+      const tr=document.createElement('tr');
+      [g.ts,g.lot,g.machine,g.size,g.jobValue,g.seq].forEach((v,i)=>{
+        const td=document.createElement('td');td.textContent=(v===''||v==null)?'-':v;
+        td.className=i===1?'lotcell':'nw';tr.appendChild(td);
+      });
+      body.appendChild(tr); // ต้องอยู่ใน DOM ก่อนเริ่มโหลดรูป
+      [g.block,g.glue].forEach(list=>{
+        const td=document.createElement('td');const box=document.createElement('div');box.className='imgrow';
+        td.appendChild(box);tr.appendChild(td);
+        list.forEach(id=>addThumb(box,id));
+      });
+    });
+    document.getElementById('logMore').classList.toggle('hidden',!d.hasMore);
+    pumpThumbs();
+  }
+  async function loadDatalog(){
+    if(logBusy||!apiReady()||!session)return;
+    logBusy=true;
+    const live=document.getElementById('logLive'),st=document.getElementById('logStamp');
+    try{
+      const d=await jsonpCall('datalog',{limit:logLimit,stamp:logStamp},45000);
+      if(d&&d.error==='unauthorized'){handleAuthFail();return;}
+      if(!d||d.error)throw new Error('datalog');
+      live.className='live';
+      st.textContent='อัปเดตล่าสุด '+new Date().toLocaleTimeString('th-TH');
+      if(!d.same){logStamp=d.stamp;renderLog(d);}
+    }catch(e){live.className='live off';st.textContent='เชื่อมต่อไม่ได้ กำลังลองใหม่...';}
+    finally{logBusy=false;}
+  }
+  function logMore(){logLimit=Math.min(300,logLimit+20);logStamp='';loadDatalog();}
+  function refreshDatalogSoon(){if(currentTab==='log')setTimeout(loadDatalog,1500);}
+  setInterval(()=>{if(currentTab==='log'&&document.visibilityState==='visible')loadDatalog();},15000);
+  document.addEventListener('visibilitychange',()=>{if(currentTab==='log'&&document.visibilityState==='visible')loadDatalog();});
 
   // ---------- ระบบ Login ----------
   function applyIdentity(){
