@@ -145,10 +145,11 @@
             <input id="jobValue" type="text" placeholder="สแกนบาร์โค้ดหรือพิมพ์ค่างาน" autocomplete="off" required maxlength="60" onchange="normalizeJobField()">
             <button type="button" class="scanbtn" onclick="openScan('jobValue')">▥ สแกน</button>
           </div>
+          <div class="searchnote" id="jobRaw"></div>
         </div>
         <div class="field">
           <label for="size">Size (ดึงจากการสแกนค่างานอัตโนมัติ) <span style="color:var(--red)">*</span></label>
-          <input id="size" type="text" placeholder="เช่น 2512" autocomplete="off" required maxlength="10" oninput="this.value=this.value.toUpperCase()">
+          <input id="size" type="text" placeholder="เช่น 2512 หรือ CQ03" autocomplete="off" required maxlength="10" oninput="this.value=this.value.toUpperCase()">
         </div>
         <div class="field">
           <label for="uploadTime">วันที่และเวลา Upload</label>
@@ -662,39 +663,52 @@
     document.getElementById('scanModal').classList.remove('show');
   }
   // ---------- แปลงค่างานจากบาร์โค้ด: 2512J0220 -> Size 2512 + ค่างาน 22R ----------
+  // รูปแบบ: Size 4 ตัวอักษรแรก (ตัวเลขหรือตัวหนังสือ เช่น 0603, 2512, CQ03) + ตัวอักษรความคลาดเคลื่อน (J=5%, F=1% ...) + เลขค่า 3 หลัก + ตัวคูณ 1 ตัว
+  // ตัวคูณ: เลข 0-9 = 10^n (0220 = 022 x 10^0 = 22R) · ตัวอักษรด้านล่างยืนยันจากฉลากจริงแล้วเท่านั้น
+  const OHM_LETTER_EXP={K:-2}; // 0603F680K = 680 x 10^-2 = 6.8R (ตรงกับฉลาก 6.8R)
   function ohmText(o){
     let unit='R',div=1;
     if(o>=1e6){unit='M';div=1e6;}else if(o>=1e3){unit='K';div=1e3;}
-    const str=String(parseFloat((o/div).toFixed(3)));
-    if(str.indexOf('.')>=0){const a=str.split('.');return (a[0]==='0'&&unit==='R'?'':a[0])+unit+a[1];}
-    return str+unit;
+    return String(parseFloat((o/div).toFixed(3)))+unit;
   }
   function parseJobCode(raw){
     const text=String(raw||'').trim().toUpperCase();
-    // บาร์โค้ด: Size 4 หลัก + ตัวอักษรความคลาดเคลื่อน (เช่น J) + รหัสโอห์ม 4 หลัก (3 หลักแรก x 10^หลักที่ 4)
-    let m=text.replace(/\s+/g,'').match(/^(\d{4})([A-Z])(\d{3})(\d)$/);
-    if(m)return {size:m[1],job:ohmText(parseInt(m[3],10)*Math.pow(10,parseInt(m[4],10)))};
-    // พิมพ์ตามฉลาก: "2512 5 22R" หรือ "2512 22R"
-    m=text.match(/^(\d{4})\s+(?:[A-Z0-9]\s+)?(\d*[RKM]\d*)$/);
+    const compact=text.replace(/\s+/g,'');
+    let m=compact.match(/^([A-Z0-9]{4})([A-Z])(\d{3})([0-9A-Z])$/);
+    if(m){
+      const c=m[4];
+      const exp=/\d/.test(c)?parseInt(c,10):OHM_LETTER_EXP[c];
+      if(exp!==undefined)return {size:m[1],job:ohmText(parseInt(m[3],10)*Math.pow(10,exp))};
+      return {size:m[1],job:null};   // รู้ Size แต่ยังไม่รู้ตัวคูณ
+    }
+    // พิมพ์ตามฉลาก: "2512 5 22R" / "0603 1 6.8R" / "2512 22R"
+    m=text.match(/^([A-Z0-9]{4})\s+(?:[A-Z0-9]\s+)?(\d+(?:\.\d+)?[RKM]|\d*[RKM]\d+)$/);
     if(m)return {size:m[1],job:m[2]};
+    m=compact.match(/^([A-Z0-9]{4})[A-Z]\d/);
+    if(m)return {size:m[1],job:null};
     return null;
   }
+  function flash(el){el.classList.add('lot-ok');setTimeout(()=>el.classList.remove('lot-ok'),2500);}
   function applyJobText(raw){
     const t=String(raw||'').trim().slice(0,60);
     const p=parseJobCode(t);
-    const jv=document.getElementById('jobValue'),sz=document.getElementById('size');
-    if(p){
-      jv.value=p.job;sz.value=p.size;
-      [jv,sz].forEach(el=>{el.classList.add('lot-ok');setTimeout(()=>el.classList.remove('lot-ok'),2500);});
+    const jv=document.getElementById('jobValue'),sz=document.getElementById('size'),note=document.getElementById('jobRaw');
+    if(p&&p.job){
+      jv.value=p.job;sz.value=p.size;flash(jv);flash(sz);
+      note.textContent='บาร์โค้ด '+t+' → Size '+p.size+' · ค่างาน '+p.job+' (ตรวจเทียบกับฉลากก่อนอัปโหลด)';
+    }else if(p){
+      sz.value=p.size;jv.value=t;flash(sz);
+      note.textContent='บาร์โค้ด '+t;
+      setStatus('uploadStatus','อ่านค่าโอห์มจากบาร์โค้ด "'+t+'" ไม่ได้ ใส่ Size ให้แล้ว กรุณาพิมพ์ค่างานตามฉลากเอง','err');
     }else{
-      jv.value=t;
-      setStatus('uploadStatus','อ่านค่างาน "'+t+'" ไม่ตรงรูปแบบที่รองรับ กรุณาตรวจและกรอก Size กับค่างานเอง','err');
+      jv.value=t;note.textContent='บาร์โค้ด '+t;
+      setStatus('uploadStatus','อ่านค่างาน "'+t+'" ไม่ตรงรูปแบบที่รองรับ กรุณากรอก Size กับค่างานเอง','err');
     }
   }
   function normalizeJobField(){
     const jv=document.getElementById('jobValue');
     const p=parseJobCode(jv.value);
-    if(p){jv.value=p.job;document.getElementById('size').value=p.size;}
+    if(p&&p.job){jv.value=p.job;document.getElementById('size').value=p.size;}
   }
   async function onScanned(text){
     const isJob=scanTarget==='jobValue';
@@ -893,7 +907,7 @@
         done++;setPrep(done,list.length);btn.textContent='กำลังเตรียมรูปภาพ '+done+'/'+list.length+'...';return Object.assign({type:x.kind},r);
       })));
       enqueueJob({lot,machine,jobValue,size,seq,images});
-      document.getElementById('uploadForm').reset();applyIdentity();picked.block=[];picked.glue=[];compressCache.clear();renderPreviews('block');renderPreviews('glue');updateClock();
+      document.getElementById('uploadForm').reset();applyIdentity();document.getElementById('jobRaw').textContent='';picked.block=[];picked.glue=[];compressCache.clear();renderPreviews('block');renderPreviews('glue');updateClock();
       setStatus('uploadStatus','รับงานแล้ว! กำลังอัปโหลดเบื้องหลัง ดูหลอดสถานะด้านล่าง · กรอก Lot ถัดไปได้เลย','ok');
     }catch(error){
       setStatus('uploadStatus',error.message||'ไม่สามารถเตรียมรูปภาพได้','err');
